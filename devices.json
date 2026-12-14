@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "updated": "2026-12-14",
+  "devices": [
+    {
+      "id": "869e261619796c35",
+      "owner": "Device Utama",
+      "active": true,
+      "note": "Aktif via panel"
+    }
+  ]
+}
