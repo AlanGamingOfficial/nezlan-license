@@ -7,6 +7,12 @@
       "owner": "Device Utama",
       "active": true,
       "note": "Aktif via panel"
+    },
+    {
+      "id": "486b4705487db9b6",
+      "owner": "Device Mod",
+      "active": true,
+      "note": "Aktif via panel"
     }
   ]
 }
