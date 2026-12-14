@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nezlan Store — Panel Aktivasi Device</title>
+<style>
+:root{--bg:#0b0912;--panel:#171327;--accent:#7c4dff;--cyan:#00e5ff;--text:#f3f2f8;--sub:#8f8aa8;--bad:#ff6b8a;--good:#7cffb2}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#0b0912,#171327);color:var(--text);font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;padding:20px}
+.wrap{max-width:820px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}.sub{color:var(--sub);margin-bottom:18px}
+.card{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:16px;padding:16px;margin-bottom:14px}
+label{display:block;color:var(--sub);margin:8px 0 4px;font-size:12px}
+input,textarea{width:100%;background:#0006;border:1px solid #ffffff24;border-radius:10px;color:var(--text);padding:10px;font:14px ui-monospace,monospace}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--accent),#5c2bea);margin-top:10px}
+button:hover{filter:brightness(1.15)}
+button.danger{background:linear-gradient(135deg,#ff5b7f,#b2204d)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-block;padding:3px 8px;border-radius:99px;font-size:11px;background:#7cffb222;color:var(--good)}
+.pill.off{background:#ff6b8a22;color:var(--bad)}
+.msg{margin-top:10px;color:var(--cyan);white-space:pre-wrap;font-size:12px}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #ffffff14}
+code{color:var(--cyan)}
+a{color:var(--cyan)}
+</style>
+</head>
+<body><div class="wrap">
+<h1>Nezlan Store — Panel Lisensi</h1>
+<div class="sub">Kelola device ID yang boleh memakai mod. Perubahan langsung tersimpan ke <code>devices.json</code> di repo ini.</div>
+
+<div class="card">
+  <label>GitHub Personal Access Token (scope: repo / public_repo)</label>
+  <input id="tok" type="password" placeholder="ghp_... atau github_pat_...">
+  <div class="sub" style="margin:6px 0 0">Token hanya disimpan di browser Anda (localStorage), tidak dikirim ke server lain.</div>
+  <div class="row"><button id="load">Muat Daftar</button><button id="saveToken">Simpan Token</button></div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="card">
+  <label>Tambah / Aktifkan Device ID</label>
+  <div class="row">
+    <input id="newid" placeholder="contoh: 869e261619796c35" style="flex:1">
+    <input id="owner" placeholder="Nama pemilik (opsional)" style="flex:1">
+  </div>
+  <button id="add">+ Tambah Device</button>
+</div>
+
+<div class="card">
+  <h3>Daftar Device Aktif</h3>
+  <table><thead><tr><th>Device ID</th><th>Pemilik</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="list"></tbody></table>
+  <button class="danger" id="clear">Hapus Semua</button>
+</div>
+
+<div class="card">
+  <label>Catatatan</label>
+  <div class="sub">Game mengecek <code>https://raw.githubusercontent.com/AlanGamingOfficial/nezlan-license/main/devices.json</code> saat dibuka. Jika ID belum ada, semua fitur mati. Ada toleransi offline 7 hari setelah terakhir terverifikasi. Di menu game, tekan <b>CEK ULANG</b> setelah aktivasi.</div>
+  <div class="sub">Telegram: <a href="https://t.me/Hack_Gamers">@Hack_Gamers</a></div>
+</div>
+</div>
+<script>
+const OWNER='AlanGamingOfficial', REPO='nezlan-license', PATH='devices.json', BRANCH='main';
+const $=id=>document.getElementById(id);
+let sha=null, data={version:1,updated:'',devices:[]};
+const log=s=>{ $('msg').textContent=s; };
+function token(){ return $('tok').value.trim(); }
+$('tok').value=localStorage.getItem('nezlan_pat')||'';
+$('saveToken').onclick=()=>{ localStorage.setItem('nezlan_pat',token()); log('Token disimpan di browser.'); };
+async function getFile(){
+  const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}?ref=${BRANCH}`,{headers:{'Authorization':'Bearer '+token()}});
+  if(!r.ok) throw new Error('Gagal muat: '+r.status+' '+await r.text());
+  const j=await r.json(); sha=j.sha;
+  const txt=new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+  data=JSON.parse(txt); if(!Array.isArray(data.devices))data.devices=[];
+  render();
+}
+function render(){
+  const tb=$('list'); tb.innerHTML='';
+  data.devices.forEach((d,i)=>{
+    const tr=document.createElement('tr');
+    const active=d.active!==false;
+    tr.innerHTML=`<td><code>${escapeHtml(d.id)}</code></td><td>${escapeHtml(d.owner||'-')}</td><td><span class="pill ${active?'':'off'}">${active?'AKTIF':'MATI'}</span></td><td><button onclick="del(${i})">Hapus</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+window.del=async i=>{ data.devices.splice(i,1); await save('Device dihapus'); };
+function b64(s){ return btoa(unescape(encodeURIComponent(s))); }
+async function save(note){
+  data.updated=new Date().toISOString().slice(0,10);
+  const content=b64(JSON.stringify(data,null,2));
+  const body={message:note,content,branch:BRANCH};
+  if(sha)body.sha=sha;
+  const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}`,{method:'PUT',headers:{'Authorization':'Bearer '+token(),'Accept':'application/vnd.github+json'},body:JSON.stringify(body)});
+  if(!r.ok) throw new Error('Gagal simpan: '+r.status+' '+await r.text());
+  const j=await r.json(); sha=j.content.sha; log(note+' ✓'); render();
+}
+$('load').onclick=async()=>{try{await getFile();log('Daftar dimuat ('+data.devices.length+').');}catch(e){log(e.message)}};
+$('add').onclick=async()=>{
+  const id=$('newid').value.trim().toLowerCase(), owner=$('owner').value.trim();
+  if(!/^[0-9a-f]{16}$/.test(id)){log('Device ID harus 16 digit hex.');return;}
+  const found=data.devices.find(d=>d.id===id);
+  if(found){found.active=true;found.owner=owner||found.owner;} else data.devices.push({id,owner:owner||'Device',active:true,note:'Aktif via panel'});
+  try{await save('Aktifkan ' + id);$('newid').value='';$('owner').value='';}catch(e){log(e.message)}
+};
+$('clear').onclick=async()=>{ if(!confirm('Hapus semua device?'))return; data.devices=[]; try{await save('Hapus semua device');}catch(e){log(e.message)} };
+getFile().catch(e=>log(e.message));
+</script>
+</body></html>
